@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Weatherly</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Weatherly</h1>
+    </header>
+
+    <section class="controls">
+      <div class="form-group">
+        <label for="api-key">OpenWeatherMap API Key</label>
+        <input type="password" id="api-key" placeholder="Enter your API key">
+      </div>
+
+      <div class="row">
+        <div class="form-group">
+          <label for="city">City</label>
+          <input type="text" id="city" placeholder="e.g. London">
+        </div>
+        <div class="form-group">
+          <label for="country">Country</label>
+          <input type="text" id="country" placeholder="e.g. GB">
+        </div>
+      </div>
+
+      <button type="button" id="get-weather">Get Weather</button>
+    </section>
+
+    <section class="result" id="result" aria-live="polite">
+      <div class="error" id="error" role="alert"></div>
+      <div class="weather-card" id="weather-card" hidden>
+        <div class="location">
+          <h2 id="location-name"></h2>
+          <p id="location-coords"></p>
+        </div>
+        <div class="main">
+          <span class="temperature" id="temperature"></span>
+          <img class="icon" id="weather-icon" alt="">
+        </div>
+        <p class="condition" id="condition"></p>
+        <div class="details">
+          <div class="detail">
+            <span class="label">Feels like</span>
+            <span class="value" id="feels-like"></span>
+          </div>
+          <div class="detail">
+            <span class="label">Humidity</span>
+            <span class="value" id="humidity"></span>
+          </div>
+          <div class="detail">
+            <span class="label">Pressure</span>
+            <span class="value" id="pressure"></span>
+          </div>
+          <div class="detail">
+            <span class="label">Wind</span>
+            <span class="value" id="wind"></span>
+          </div>
+          <div class="detail">
+            <span class="label">Visibility</span>
+            <span class="value" id="visibility"></span>
+          </div>
+          <div class="detail">
+            <span class="label">Sunrise</span>
+            <span class="value" id="sunrise"></span>
+          </div>
+          <div class="detail">
+            <span class="label">Sunset</span>
+            <span class="value" id="sunset"></span>
+          </div>
+        </div>
+        <p class="footer">Data provided by <a href="https://openweathermap.org/" target="_blank" rel="noopener">OpenWeatherMap</a></p>
+      </div>
+    </section>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
