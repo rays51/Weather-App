@@ -1,4 +1,5 @@
 const API_BASE = "https://api.openweathermap.org/data/2.5/weather";
+const FORECAST_BASE = "https://api.openweathermap.org/data/2.5/forecast";
 
 function log(...args) {
   console.log("[Weatherly]", ...args);
@@ -13,6 +14,8 @@ const getWeatherBtn = document.getElementById("get-weather");
 const resultSection = document.getElementById("result");
 const errorEl = document.getElementById("error");
 const cardEl = document.getElementById("weather-card");
+const forecastSection = document.getElementById("forecast");
+const forecastGrid = document.getElementById("forecast-grid");
 
 const locationNameEl = document.getElementById("location-name");
 const locationCoordsEl = document.getElementById("location-coords");
@@ -34,6 +37,8 @@ log("elements resolved:", {
   getWeatherBtn: !!getWeatherBtn,
   errorEl: !!errorEl,
   cardEl: !!cardEl,
+  forecastSection: !!forecastSection,
+  forecastGrid: !!forecastGrid,
 });
 
 function setLoading(loading) {
@@ -51,6 +56,7 @@ function showError(message) {
     errorEl.hidden = false;
   }
   hideCard();
+  hideForecast();
   if (!errorEl) {
     alert(message);
   }
@@ -73,6 +79,15 @@ function hideCard() {
   if (cardEl) cardEl.hidden = true;
 }
 
+function showForecast() {
+  if (forecastSection) forecastSection.hidden = false;
+}
+
+function hideForecast() {
+  if (forecastSection) forecastSection.hidden = true;
+  if (forecastGrid) forecastGrid.innerHTML = "";
+}
+
 function formatSunriseSunset(unixTimestamp, timezoneOffset) {
   const date = new Date((unixTimestamp + timezoneOffset) * 1000);
   return date.toLocaleTimeString(undefined, {
@@ -80,6 +95,68 @@ function formatSunriseSunset(unixTimestamp, timezoneOffset) {
     minute: "2-digit",
     timeZone: "UTC",
   });
+}
+
+function formatDayName(unixTimestamp, timezoneOffset) {
+  const date = new Date((unixTimestamp + timezoneOffset) * 1000);
+  return date.toLocaleDateString(undefined, { weekday: "short" });
+}
+
+function formatDate(unixTimestamp, timezoneOffset) {
+  const date = new Date((unixTimestamp + timezoneOffset) * 1000);
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function aggregateForecast(list, timezoneOffset) {
+  const byDay = new Map();
+
+  for (const entry of list) {
+    const dateKey = new Date((entry.dt + timezoneOffset) * 1000)
+      .toISOString()
+      .slice(0, 10);
+
+    if (!byDay.has(dateKey)) {
+      byDay.set(dateKey, {
+        temps: [],
+        icons: [],
+        dt: entry.dt,
+      });
+    }
+
+    const day = byDay.get(dateKey);
+    day.temps.push(entry.main.temp);
+    day.icons.push(entry);
+  }
+
+  const days = [];
+
+  for (const [dateKey, day] of byDay.entries()) {
+    const temps = day.temps;
+    const min = Math.min(...temps);
+    const max = Math.max(...temps);
+
+    const noonIndex = day.icons.findIndex(
+      (e) => {
+        const h = new Date((e.dt + timezoneOffset) * 1000).getUTCHours();
+        return h >= 11 && h <= 13;
+      }
+    );
+    const representative = day.icons[noonIndex >= 0 ? noonIndex : Math.floor(day.icons.length / 2)];
+    const [weather] = representative.weather;
+
+    days.push({
+      dateKey,
+      dayName: formatDayName(day.dt, timezoneOffset),
+      date: formatDate(day.dt, timezoneOffset),
+      icon: weather.icon,
+      description: weather.description,
+      min,
+      max,
+    });
+  }
+
+  days.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  return days;
 }
 
 function render(data) {
@@ -116,6 +193,33 @@ function render(data) {
   showCard();
 }
 
+function renderForecast(days) {
+  log("renderForecast:", days);
+  if (!forecastGrid) return;
+
+  forecastGrid.innerHTML = "";
+
+  for (const day of days) {
+    const card = document.createElement("div");
+    card.className = "forecast-day";
+
+    card.innerHTML = `
+      <div class="day">${day.dayName}</div>
+      <div class="date">${day.date}</div>
+      <img class="icon" src="https://openweathermap.org/img/wn/${day.icon}@2x.png" alt="${day.description}" width="40" height="40">
+      <div class="condition">${day.description}</div>
+      <div class="temps">
+        <span>${Math.round(day.max)}°</span>
+        <span class="low">${Math.round(day.min)}°</span>
+      </div>
+    `;
+
+    forecastGrid.appendChild(card);
+  }
+
+  showForecast();
+}
+
 async function fetchWeather() {
   log("fetchWeather called");
 
@@ -136,35 +240,58 @@ async function fetchWeather() {
 
   hideError();
   hideCard();
+  hideForecast();
   setLoading(true);
 
   try {
     const query = country ? `${city},${country}` : city;
-    const url = `${API_BASE}?q=${encodeURIComponent(query)}&appid=${encodeURIComponent(apiKey)}&units=metric`;
-    log("fetching:", url);
+    const currentUrl = `${API_BASE}?q=${encodeURIComponent(query)}&appid=${encodeURIComponent(apiKey)}&units=metric`;
+    const forecastUrl = `${FORECAST_BASE}?q=${encodeURIComponent(query)}&appid=${encodeURIComponent(apiKey)}&units=metric`;
 
-    const response = await fetch(url);
-    log("response status:", response.status, "ok:", response.ok);
+    log("fetching current:", currentUrl);
+    log("fetching forecast:", forecastUrl);
 
-    if (!response.ok) {
-      throw new Error(`Request failed (${response.status}). Please try again later.`);
+    const [currentResp, forecastResp] = await Promise.all([
+      fetch(currentUrl),
+      fetch(forecastUrl),
+    ]);
+
+    log("current response status:", currentResp.status, "ok:", currentResp.ok);
+    log("forecast response status:", forecastResp.status, "ok:", forecastResp.ok);
+
+    if (!currentResp.ok) {
+      throw new Error(`Request failed (${currentResp.status}). Please try again later.`);
     }
 
-    const data = await response.json();
-    log("data:", data);
+    const currentData = await currentResp.json();
+    log("current data:", currentData);
 
-    if (data.cod && data.cod != 200) {
-      if (data.cod == 401) {
+    if (currentData.cod && currentData.cod != 200) {
+      if (currentData.cod == 401) {
         throw new Error("Invalid API key. Please check your OpenWeatherMap API key.");
       }
-      if (data.cod == 404) {
+      if (currentData.cod == 404) {
         throw new Error("Location not found. Please check the city and country.");
       }
-      throw new Error(data.message || "Unable to fetch weather data. Please try again later.");
+      throw new Error(currentData.message || "Unable to fetch weather data. Please try again later.");
     }
 
     hideError();
-    render(data);
+    render(currentData);
+
+    if (!forecastResp.ok) {
+      log("forecast request failed, skipping forecast");
+    } else {
+      const forecastData = await forecastResp.json();
+      log("forecast data:", forecastData);
+
+      if (forecastData.cod && forecastData.cod != "200") {
+        log("forecast API error:", forecastData.message);
+      } else {
+        const days = aggregateForecast(forecastData.list, currentData.timezone);
+        renderForecast(days);
+      }
+    }
   } catch (err) {
     log("catch:", err.name, err.message);
     if (err.name === "TypeError" && err.message.toLowerCase().includes("fetch")) {

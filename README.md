@@ -12,6 +12,7 @@ information using the [OpenWeatherMap API](https://openweathermap.org/).
 - Error handling for missing input, invalid API key, location not found, and
   network failures
 - Fully responsive, mobile-friendly interface
+- 7-day weekly forecast below current weather (day, high/low temps, condition icon)
 
 ## Project structure
 
