@@ -391,6 +391,9 @@ function getThemeClass(main, icon, sunrise, sunset, nowSeconds) {
     case "Clear":
       return isNight ? "theme-clear-night" : "theme-clear-day";
     case "Clouds":
+      // Few / scattered clouds (icons 02, 03) still feel like a sunny or clear sky
+      if (icon && (icon.startsWith("02") || icon.startsWith("03")))
+        return isNight ? "theme-clear-night" : "theme-clear-day";
       return isNight ? "theme-clouds-night" : "theme-clouds-day";
     case "Rain":
     case "Drizzle":
@@ -469,7 +472,15 @@ function setWeatherTheme(data) {
     "theme-sunset"
   );
   document.body.classList.add(theme);
-  buildBackgroundFx(weather.main, weather.icon);
+
+  // Use the live canvas background (live-bg.js) when it's available,
+  // otherwise fall back to the simple CSS effects.
+  if (window.LiveBG) {
+    if (bgFxEl) bgFxEl.innerHTML = "";
+    window.LiveBG.update(data);
+  } else {
+    buildBackgroundFx(weather.main, weather.icon);
+  }
 }
 
 /* ---------- Temperature count-up ---------- */
@@ -494,6 +505,20 @@ function animateTemperature(targetTemp) {
   requestAnimationFrame(step);
 }
 
+/* ---------- Live local clock (keeps "Local time" ticking) ---------- */
+
+let currentTimezone = null;
+let liveClockTimer = null;
+
+function startLiveClock() {
+  if (liveClockTimer) return;
+  liveClockTimer = setInterval(() => {
+    if (localTimeEl && currentTimezone !== null) {
+      localTimeEl.textContent = formatTime(Date.now() / 1000, currentTimezone);
+    }
+  }, 10000);
+}
+
 /* ---------- Rendering ---------- */
 
 function render(data) {
@@ -508,6 +533,8 @@ function render(data) {
     lastUpdatedEl.textContent = `Updated ${formatTime(Date.now() / 1000, timezone)} · ${formatFullDate(Date.now() / 1000, timezone)}`;
   if (localTimeEl)
     localTimeEl.textContent = formatTime(Date.now() / 1000, timezone);
+  currentTimezone = timezone;
+  startLiveClock();
 
   if (temperatureEl) animateTemperature(main.temp);
   if (weatherIconEl) {
