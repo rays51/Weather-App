@@ -5,6 +5,14 @@
   margin: 0;
   padding: 0;
 }
+.error:empty,
+.error[hidden] {
+  display: none;
+}
+
+.result:has(.error:empty):has(.weather-card[hidden]) {
+  display: none;
+}
 
 :root {
   --bg: #f4f7f6;
@@ -269,4 +277,8 @@ button:disabled {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+.row {
+  margin-bottom: 1.25rem;
 }

@@ -25,13 +25,23 @@ Weather_App/
 
 ## How to run
 
-1. Open the project folder.
-2. Open `index.html` in any modern web browser.
-3. Get a free API key from [OpenWeatherMap](https://home.openweathermap.org/users/sign_up).
-4. Enter your API key, a city, and a country code (e.g. `London`, `GB`), then click
+**Important:** Because the app calls the OpenWeatherMap API from the browser, you must
+serve the files over HTTP. Do **not** open `index.html` directly by double-clicking it
+(the `file://` origin is blocked by the browser's same-origin policy).
+
+1. Open a terminal in the `Weather_App` folder.
+2. Start a local server:
+
+   ```bash
+   python3 -m http.server 8000
+   ```
+
+3. Open your browser and go to `http://localhost:8000`.
+4. Get a free API key from [OpenWeatherMap](https://home.openweathermap.org/users/sign_up).
+5. Enter your API key, a city, and a country code (e.g. `London`, `GB`), then click
    **Get Weather**.
 
-No build step, server, or installation is required — it is a static frontend app.
+No build step or installation is required — it is a static frontend app.
 
 ## API key
 
