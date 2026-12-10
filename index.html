@@ -5,28 +5,36 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Weatherly — Weather Forecast</title>
   <meta name="description" content="Current weather, hourly outlook for today, and daily forecast for any city.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E☀️%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='26' fill='%23FFC93C'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="theme-default">
+  <div class="bg-gradient" aria-hidden="true"></div>
+  <div class="bg-fx" id="bg-fx" aria-hidden="true"></div>
+
   <header class="app-header">
     <div class="header-inner">
       <a class="brand" href="#" id="brand-home" aria-label="Weatherly home">
-        <span class="brand-mark" aria-hidden="true">☀</span>
+        <span class="brand-mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="11" fill="#FFC93C"/><g stroke="#FFC93C" stroke-width="4" stroke-linecap="round"><path d="M32 8v6M32 50v6M8 32h6M50 32h6M15 15l4 4M45 45l4 4M49 15l-4 4M19 45l-4 4"/></g></svg></span>
         <span class="brand-name">Weatherly</span>
       </a>
 
       <form class="search-form" id="search-form" role="search">
-        <label class="sr-only" for="city">City</label>
-        <input type="text" id="city" placeholder="Search a city — e.g. London" autocomplete="off" required>
-        <label class="sr-only" for="country">Country code (optional)</label>
-        <input type="text" id="country" class="country-input" placeholder="Country (e.g. GB)" autocomplete="off" maxlength="2">
+        <div class="search-field">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <label class="sr-only" for="city">City and country</label>
+          <input type="text" id="city" placeholder="Search city, e.g. Sydney, AU" autocomplete="off" required>
+        </div>
+        <button type="button" class="location-btn" id="use-location" aria-label="Use my location">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
+          <span>Use my location</span>
+        </button>
         <button type="submit" id="get-weather">Search</button>
       </form>
 
       <button type="button" class="api-toggle" id="api-toggle" aria-expanded="false" aria-controls="api-panel">
         <span class="api-dot" id="api-status-dot" aria-hidden="true"></span>
-        API key
+        Settings
         <span class="chevron" aria-hidden="true">▾</span>
       </button>
     </div>
@@ -37,7 +45,7 @@
           <strong>OpenWeatherMap API key</strong>
           <p>
             Free at <a href="https://home.openweathermap.org/users/sign_up" target="_blank" rel="noopener">openweathermap.org</a>.
-            Saved only in this browser (local storage) so you don't have to re-enter it — clear it any time below.
+            Saved only in this browser so you don't have to re-enter it.
           </p>
         </div>
         <div class="api-panel-field">
@@ -52,13 +60,35 @@
   <main class="container">
     <div class="error" id="error" role="alert" hidden></div>
 
+    <!-- Loading skeletons -->
+    <section class="skeletons" id="skeletons" hidden aria-hidden="true">
+      <div class="panel skeleton-card">
+        <div class="sk sk-title"></div>
+        <div class="sk sk-temp"></div>
+        <div class="sk-grid">
+          <div class="sk sk-tile"></div><div class="sk sk-tile"></div><div class="sk sk-tile"></div><div class="sk sk-tile"></div>
+          <div class="sk sk-tile"></div><div class="sk sk-tile"></div><div class="sk sk-tile"></div><div class="sk sk-tile"></div>
+        </div>
+      </div>
+      <div class="panel skeleton-card">
+        <div class="sk sk-head"></div>
+        <div class="sk-row">
+          <div class="sk sk-hour"></div><div class="sk sk-hour"></div><div class="sk sk-hour"></div><div class="sk sk-hour"></div><div class="sk sk-hour"></div>
+        </div>
+      </div>
+      <div class="panel skeleton-card">
+        <div class="sk sk-head"></div>
+        <div class="sk sk-line"></div><div class="sk sk-line"></div><div class="sk sk-line"></div><div class="sk sk-line"></div><div class="sk sk-line"></div>
+      </div>
+    </section>
+
     <!-- Empty / landing state (hidden once results load) -->
-    <section class="welcome" id="welcome">
-      <div class="welcome-icon" aria-hidden="true">☀️</div>
+    <section class="welcome panel" id="welcome">
+      <div class="welcome-icon" aria-hidden="true"><svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="11" fill="#FFC93C"/><g stroke="#FFB703" stroke-width="4" stroke-linecap="round"><path d="M32 8v6M32 50v6M8 32h6M50 32h6M15 15l4 4M45 45l4 4M49 15l-4 4M19 45l-4 4"/></g></svg></div>
       <h1>What's the weather like?</h1>
       <p>Search any city above to see current conditions, the hourly outlook for the rest of today, and the days ahead.</p>
       <p class="welcome-hint" id="welcome-hint" hidden>
-        First time? <button type="button" class="link-btn" id="welcome-api-link">Add your free API key</button> to get started.
+        First time? <button type="button" class="link-btn" id="welcome-api-link">Open Settings to add your free API key</button>.
       </p>
       <div class="welcome-features">
         <span>● Current conditions</span>
@@ -77,7 +107,7 @@
               <p class="updated" id="last-updated"></p>
             </div>
             <div class="temp-block">
-              <img class="icon" id="weather-icon" alt="">
+              <span class="icon weather-icon weather-icon-lg" id="weather-icon" role="img" aria-label=""></span>
               <div>
                 <span class="temperature" id="temperature"></span>
                 <p class="condition" id="condition"></p>

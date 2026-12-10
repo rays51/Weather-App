@@ -11,9 +11,11 @@ const $ = (id) => document.getElementById(id);
 
 const apiKeyInput = $("api-key");
 const cityInput = $("city");
-const countryInput = $("country");
 const searchForm = $("search-form");
 const getWeatherBtn = $("get-weather");
+const useLocationBtn = $("use-location");
+const skeletonEl = $("skeletons");
+const bgFxEl = $("bg-fx");
 const errorEl = $("error");
 const cardEl = $("weather-card");
 const heroEl = $("weather-hero");
@@ -79,27 +81,62 @@ function restoreSettings() {
     const city = localStorage.getItem(STORAGE_KEYS.city);
     const country = localStorage.getItem(STORAGE_KEYS.country);
     if (apiKey && apiKeyInput) apiKeyInput.value = apiKey;
-    if (city && cityInput) cityInput.value = city;
-    if (country && countryInput) countryInput.value = country;
+    if (city && cityInput)
+      cityInput.value = country ? `${city}, ${country}` : city;
   } catch (_) { /* ignore */ }
   refreshApiKeyUI();
 }
 
+function parseCityQuery(raw) {
+  const value = (raw || "").trim();
+  const parts = value.split(",").map((s) => s.trim()).filter(Boolean);
+  if (parts.length >= 2) {
+    return { city: parts[0], country: parts[parts.length - 1], label: value };
+  }
+  return { city: value, country: "", label: value };
+}
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 /* ---------- Loading / errors / visibility ---------- */
+
+let hasLoadedOnce = false;
+let lastQueryLabel = "";
 
 function setLoading(loading) {
   if (getWeatherBtn) {
     getWeatherBtn.disabled = loading;
-    getWeatherBtn.textContent = loading ? "Searching…" : "Search";
+    getWeatherBtn.innerHTML = loading
+      ? `<span class="spinner" aria-hidden="true"></span>Searching…`
+      : "Search";
   }
+  if (skeletonEl) skeletonEl.hidden = !loading;
   document.body.setAttribute("aria-busy", String(loading));
 }
 
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+const ERROR_ICON = `<svg class="error-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2.5 20h19Z"/><path d="M12 10v4"/><circle cx="12" cy="17" r="0.5" fill="currentColor"/></svg>`;
+
 function showError(message) {
   if (errorEl) {
-    errorEl.textContent = message;
+    errorEl.innerHTML = `${ERROR_ICON}<span>${escapeHtml(message)}</span>`;
     errorEl.hidden = false;
   }
+  if (skeletonEl) skeletonEl.hidden = true;
+  if (!hasLoadedOnce && welcomeEl) welcomeEl.hidden = false;
 }
 
 function hideError() {
@@ -270,6 +307,191 @@ function aggregateForecast(list, timezoneOffset, currentTemp = null) {
   return days.slice(0, 6);
 }
 
+/* ---------- Inline SVG weather icons ---------- */
+
+function weatherIconSVG(icon) {
+  const code = icon || "01d";
+  const night = code.endsWith("n");
+  const base = code.slice(0, 2);
+
+  const cloud = (fill) =>
+    `<g fill="${fill}"><circle cx="25" cy="40" r="9"/><circle cx="38" cy="33" r="12"/><circle cx="47" cy="41" r="8"/><rect x="17" y="38" width="36" height="9" rx="4.5"/></g>`;
+  const sunInner = (cx, cy, r) =>
+    `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#FFC93C"/><g stroke="#FFB703" stroke-width="4" stroke-linecap="round"><path d="M${cx} ${cy - r - 7}v${r * 0.55}M${cx} ${cy + r + 2}v${r * 0.55}M${cx - r - 7} ${cy}h${r * 0.55}M${cx + r + 2} ${cy}h${r * 0.55}M${cx - r - 5} ${cy - r - 5}l${r * 0.4} ${r * 0.4}M${cx + r + 1} ${cy + r + 1}l${r * 0.4} ${r * 0.4}M${cx + r + 1} ${cy - r - 5}l-${r * 0.4} ${r * 0.4}M${cx - r - 5} ${cy + r + 1}l${r * 0.4} ${r * 0.4}"/></g>`;
+  const moonInner = (cx, cy, r) =>
+    `<path d="M${cx + r * 0.4} ${cy - r} a${r} ${r} 0 1 0 ${r * 0.55} ${r * 1.55} A${r * 1.18} ${r * 1.18} 0 0 1 ${cx + r * 0.4} ${cy - r}Z" fill="#E8EDF7"/>`;
+  const rainLines = (count) =>
+    `<g stroke="#7CC4FF" stroke-width="4" stroke-linecap="round">${[26, 37, 48]
+      .slice(0, count)
+      .map((x) => `<path d="M${x} 52l-3 7"/>`)
+      .join("")}</g>`;
+
+  let inner = "";
+  switch (base) {
+    case "01":
+      inner = night ? moonInner(32, 32, 17) : sunInner(32, 32, 11);
+      break;
+    case "02":
+      inner =
+        (night ? moonInner(21, 18, 11) : sunInner(21, 19, 7)) +
+        `<g transform="translate(5 11)">${cloud("#E2E8F0")}</g>`;
+      break;
+    case "03":
+      inner = cloud("#E2E8F0");
+      break;
+    case "04":
+      inner =
+        `<g transform="translate(-8 6) scale(0.85)" opacity="0.7">${cloud("#CBD5E1")}</g>` +
+        `<g transform="translate(6 12)">${cloud("#E2E8F0")}</g>`;
+      break;
+    case "09":
+      inner =
+        cloud("#E2E8F0") +
+        `<g fill="#7CC4FF"><circle cx="26" cy="54" r="2.2"/><circle cx="37" cy="58" r="2.2"/><circle cx="48" cy="54" r="2.2"/><circle cx="31" cy="58" r="2.2"/><circle cx="43" cy="58" r="2.2"/></g>`;
+      break;
+    case "10":
+      inner =
+        (night ? moonInner(20, 17, 10) : sunInner(20, 18, 6.5)) +
+        `<g transform="translate(5 8)">${cloud("#E2E8F0")}${rainLines(3)}</g>`;
+      break;
+    case "11":
+      inner =
+        cloud("#CBD5E1") +
+        `<path d="M35 42 27 55h7l-4 9 14-15h-8l6-7Z" fill="#FFD23C" stroke="#F5A623" stroke-width="2" stroke-linejoin="round"/>`;
+      break;
+    case "13":
+      inner =
+        cloud("#EFF6FF") +
+        `<g stroke="#7DD3FC" stroke-width="3" stroke-linecap="round"><path d="M25 51v7M21.5 54.5h7M37 51v7M33.5 54.5h7M49 51v7M45.5 54.5h7"/></g>`;
+      break;
+    case "50":
+      inner =
+        `<g transform="translate(0 -5)">${cloud("#E2E8F0")}</g>` +
+        `<g stroke="#94A3B8" stroke-width="4" stroke-linecap="round"><path d="M20 52h24M26 58h12"/></g>`;
+      break;
+    default:
+      inner = night ? moonInner(32, 32, 17) : sunInner(32, 32, 11);
+  }
+
+  return `<svg class="weather-svg" viewBox="0 0 64 64" aria-hidden="true" focusable="false">${inner}</svg>`;
+}
+
+/* ---------- Weather-based page theme + background animation ---------- */
+
+function getThemeClass(main, icon, sunrise, sunset, nowSeconds) {
+  const now = nowSeconds !== undefined ? nowSeconds : Date.now() / 1000;
+  const isNight = !!(icon && icon.endsWith("n"));
+
+  if (sunrise && Math.abs(now - sunrise) <= 45 * 60) return "theme-sunrise";
+  if (sunset && Math.abs(now - sunset) <= 45 * 60) return "theme-sunset";
+
+  switch (main) {
+    case "Clear":
+      return isNight ? "theme-clear-night" : "theme-clear-day";
+    case "Clouds":
+      return isNight ? "theme-clouds-night" : "theme-clouds-day";
+    case "Rain":
+    case "Drizzle":
+      return isNight ? "theme-rain-night" : "theme-rain-day";
+    case "Thunderstorm":
+      return "theme-thunderstorm";
+    case "Snow":
+      return "theme-snow";
+    case "Mist":
+    case "Fog":
+    case "Haze":
+    case "Smoke":
+    case "Dust":
+    case "Sand":
+    case "Ash":
+    case "Squall":
+    case "Tornado":
+      return "theme-haze";
+    default:
+      return isNight ? "theme-clouds-night" : "theme-clouds-day";
+  }
+}
+
+function buildBackgroundFx(main, icon) {
+  if (!bgFxEl) return;
+  bgFxEl.innerHTML = "";
+
+  let seed = 42;
+  const rnd = () => {
+    seed = (seed * 9301 + 49297) % 233280;
+    return seed / 233280;
+  };
+
+  const isNight = !!(icon && icon.endsWith("n"));
+  let html = "";
+
+  if (main === "Rain" || main === "Drizzle" || main === "Thunderstorm") {
+    for (let i = 0; i < 42; i++) {
+      html += `<span class="fx-drop" style="left:${(rnd() * 102).toFixed(1)}%;animation-delay:-${(rnd() * 1.2).toFixed(2)}s;animation-duration:${(0.75 + rnd() * 0.45).toFixed(2)}s"></span>`;
+    }
+    if (main === "Thunderstorm") html += `<span class="fx-flash"></span>`;
+  } else if (main === "Snow") {
+    for (let i = 0; i < 36; i++) {
+      const size = (3 + rnd() * 3.5).toFixed(1);
+      html += `<span class="fx-flake" style="left:${(rnd() * 100).toFixed(1)}%;width:${size}px;height:${size}px;opacity:${(0.5 + rnd() * 0.5).toFixed(2)};animation-delay:-${(rnd() * 9).toFixed(1)}s;animation-duration:${(7 + rnd() * 7).toFixed(1)}s"></span>`;
+    }
+  } else if (main === "Clear" && isNight) {
+    for (let i = 0; i < 48; i++) {
+      const size = (1.2 + rnd() * 1.6).toFixed(1);
+      html += `<span class="fx-star" style="left:${(rnd() * 100).toFixed(1)}%;top:${(rnd() * 65).toFixed(1)}%;width:${size}px;height:${size}px;animation-delay:-${(rnd() * 3).toFixed(1)}s"></span>`;
+    }
+  } else if (main === "Clouds" || main === "Mist" || main === "Fog" || main === "Haze") {
+    html += `<span class="fx-cloud" style="left:-18%;top:6%;width:340px;height:96px;animation-duration:130s;animation-delay:-40s"></span>`;
+    html += `<span class="fx-cloud" style="left:22%;top:18%;width:260px;height:72px;opacity:0.7;animation-duration:175s;animation-delay:-95s"></span>`;
+  }
+
+  bgFxEl.innerHTML = html;
+}
+
+function setWeatherTheme(data) {
+  const [weather] = data.weather || [];
+  if (!weather) return;
+  const theme = getThemeClass(weather.main, weather.icon, data.sys && data.sys.sunrise, data.sys && data.sys.sunset);
+  document.body.classList.remove(
+    "theme-default",
+    "theme-clear-day",
+    "theme-clear-night",
+    "theme-clouds-day",
+    "theme-clouds-night",
+    "theme-rain-day",
+    "theme-rain-night",
+    "theme-thunderstorm",
+    "theme-snow",
+    "theme-haze",
+    "theme-sunrise",
+    "theme-sunset"
+  );
+  document.body.classList.add(theme);
+  buildBackgroundFx(weather.main, weather.icon);
+}
+
+/* ---------- Temperature count-up ---------- */
+
+function animateTemperature(targetTemp) {
+  if (!temperatureEl) return;
+  const finalText = `${Math.round(targetTemp)}°C`;
+  if (prefersReducedMotion() || typeof requestAnimationFrame !== "function") {
+    temperatureEl.textContent = finalText;
+    return;
+  }
+  const start =
+    typeof performance !== "undefined" && performance.now ? performance.now() : Date.now();
+  const step = (ts) => {
+    const nowTs = typeof ts === "number" ? ts : Date.now();
+    const progress = Math.min((nowTs - start) / 600, 1);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    temperatureEl.textContent = `${Math.round(eased * targetTemp)}°C`;
+    if (progress < 1) requestAnimationFrame(step);
+    else temperatureEl.textContent = finalText;
+  };
+  requestAnimationFrame(step);
+}
+
 /* ---------- Rendering ---------- */
 
 function render(data) {
@@ -285,13 +507,15 @@ function render(data) {
   if (localTimeEl)
     localTimeEl.textContent = formatTime(Date.now() / 1000, timezone);
 
-  if (temperatureEl) temperatureEl.textContent = `${Math.round(main.temp)}°C`;
+  if (temperatureEl) animateTemperature(main.temp);
   if (weatherIconEl) {
-    weatherIconEl.src = `https://openweathermap.org/img/wn/${currentWeather.icon}@2x.png`;
-    weatherIconEl.alt = currentWeather.description;
+    weatherIconEl.innerHTML = weatherIconSVG(currentWeather.icon);
+    if (weatherIconEl.setAttribute)
+      weatherIconEl.setAttribute("aria-label", currentWeather.description);
   }
   if (conditionEl) conditionEl.textContent = currentWeather.description;
   if (heroEl) heroEl.dataset.condition = currentWeather.main;
+  setWeatherTheme(data);
 
   if (feelsLikeEl) feelsLikeEl.textContent = `${Math.round(main.feels_like)}°C`;
   if (humidityEl) humidityEl.textContent = `${main.humidity}%`;
@@ -324,7 +548,7 @@ function renderHourly(entries, timezoneOffset, currentData = null) {
     item.innerHTML = `
       <div class="day">${dayLabel || ""}</div>
       <div class="time">${label}</div>
-      <img class="icon" src="https://openweathermap.org/img/wn/${weather.icon}@2x.png" alt="${weather.description}" width="44" height="44" loading="lazy">
+      <span class="icon weather-icon" role="img" aria-label="${weather.description}">${weatherIconSVG(weather.icon)}</span>
       <div class="temp">${Math.round(temp)}°</div>
       <div class="desc">${weather.description}</div>
       <div class="pop">${popPct >= 10 ? `💧 ${popPct}%` : ""}</div>
@@ -480,7 +704,7 @@ function renderForecast(days, currentTemp = null, timezoneOffset = null, current
             : ""
         }
       </span>
-      <img class="icon" src="https://openweathermap.org/img/wn/${iconCode}@2x.png" alt="${description}" width="40" height="40" loading="lazy">
+      <span class="icon weather-icon" role="img" aria-label="${description}">${weatherIconSVG(iconCode)}</span>
       <span class="cond">${description}</span>
       <span class="rain"><span class="rain-pop">${rainPopLine}</span><span class="rain-mm">${rainMmLine}</span></span>
       <span class="windf">${windLine}</span>
@@ -505,7 +729,7 @@ function renderForecast(days, currentTemp = null, timezoneOffset = null, current
         const [weather] = entry.weather;
         return `<div class="day-hour-item">
           <div class="time">${formatHourLabel(entry.dt, tz)}</div>
-          <img class="icon" src="https://openweathermap.org/img/wn/${weather.icon}@2x.png" alt="${weather.description}" width="36" height="36" loading="lazy">
+          <span class="icon weather-icon" role="img" aria-label="${weather.description}">${weatherIconSVG(weather.icon)}</span>
           <div class="temp">${Math.round(entry.main.temp)}°</div>
         </div>`;
       })
@@ -541,15 +765,16 @@ function renderForecast(days, currentTemp = null, timezoneOffset = null, current
 
 /* ---------- Fetch flow ---------- */
 
-async function fetchWeather(event) {
+function fetchWeather(event) {
   if (event) event.preventDefault();
 
   const apiKey = apiKeyInput ? apiKeyInput.value.trim() : "";
-  const city = cityInput ? cityInput.value.trim() : "";
-  const country = countryInput ? countryInput.value.trim() : "";
+  const rawQuery = cityInput ? cityInput.value.trim() : "";
+  const { city, country, label } = parseCityQuery(rawQuery);
+  lastQueryLabel = label;
 
   if (!apiKey) {
-    showError("Please add your OpenWeatherMap API key first.");
+    showError("Please add your free OpenWeatherMap API key in Settings first.");
     setApiPanelOpen(true);
     return;
   }
@@ -559,13 +784,48 @@ async function fetchWeather(event) {
     return;
   }
 
+  const query = country ? `${city},${country}` : city;
+  return loadWeather(apiKey, `q=${encodeURIComponent(query)}`, { city, country });
+}
+
+function fetchByCurrentLocation() {
+  const apiKey = apiKeyInput ? apiKeyInput.value.trim() : "";
+  if (!apiKey) {
+    showError("Please add your free OpenWeatherMap API key in Settings first.");
+    setApiPanelOpen(true);
+    return;
+  }
+  if (typeof navigator === "undefined" || !navigator.geolocation) {
+    showError("Location isn't available on this device or browser.");
+    return;
+  }
+  lastQueryLabel = "your location";
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      const { latitude, longitude } = position.coords;
+      loadWeather(
+        apiKey,
+        `lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`,
+        null
+      );
+    },
+    () => {
+      showError(
+        "We couldn't access your location. Allow location permission in your browser settings and try again."
+      );
+    }
+  );
+}
+
+async function loadWeather(apiKey, queryString, saveInfo) {
   hideError();
   setLoading(true);
+  hideResults();
+  if (welcomeEl) welcomeEl.hidden = true;
   if (cityInput) cityInput.blur();
 
   try {
-    const query = country ? `${city},${country}` : city;
-    const params = `q=${encodeURIComponent(query)}&appid=${encodeURIComponent(apiKey)}&units=metric`;
+    const params = `${queryString}&appid=${encodeURIComponent(apiKey)}&units=metric`;
     const currentUrl = `${API_BASE}?${params}`;
     const forecastUrl = `${FORECAST_BASE}?${params}`;
 
@@ -576,10 +836,14 @@ async function fetchWeather(event) {
 
     if (!currentResp.ok) {
       if (currentResp.status === 401) {
-        throw new Error("Invalid API key. Please check your OpenWeatherMap API key in the API key settings.");
+        throw new Error("That API key doesn't look right. Add a valid OpenWeatherMap API key in Settings.");
       }
       if (currentResp.status === 404) {
-        throw new Error("Location not found. Please check the city and country and try again.");
+        throw new Error(
+          lastQueryLabel
+            ? `We couldn't find '${lastQueryLabel}'. Check the spelling and try again.`
+            : "We couldn't find that location. Check the spelling and try again."
+        );
       }
       throw new Error(`Request failed (${currentResp.status}). Please try again later.`);
     }
@@ -590,11 +854,20 @@ async function fetchWeather(event) {
     }
 
     // Valid key + location: remember for next visit, collapse the settings panel.
-    saveSettings(apiKey, city, country);
+    const saveCity = saveInfo ? saveInfo.city : currentData.name;
+    const saveCountry = saveInfo
+      ? saveInfo.country
+      : currentData.sys && currentData.sys.country
+        ? currentData.sys.country
+        : "";
+    saveSettings(apiKey, saveCity, saveCountry);
+    if (!saveInfo && cityInput) {
+      cityInput.value = saveCountry ? `${saveCity}, ${saveCountry}` : saveCity;
+    }
     refreshApiKeyUI();
     setApiPanelOpen(false);
+    hasLoadedOnce = true;
 
-    hideResults();
     render(currentData);
 
     if (forecastResp.ok) {
@@ -617,9 +890,9 @@ async function fetchWeather(event) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   } catch (err) {
     if (err.name === "TypeError" && err.message.toLowerCase().includes("fetch")) {
-      showError("Network request failed. Please check your internet connection and make sure you're viewing this page over HTTP (http://localhost:8000), not file://.");
+      showError("We couldn't reach the weather service. Check your internet connection and try again.");
     } else {
-      showError(err.message || "An unexpected error occurred.");
+      showError(err.message || "Something went wrong. Please try again.");
     }
     if (err.message && err.message.includes("API key")) setApiPanelOpen(true);
   } finally {
@@ -629,8 +902,37 @@ async function fetchWeather(event) {
 
 /* ---------- Wiring ---------- */
 
+function enableDragScroll(el) {
+  if (!el || !el.addEventListener) return;
+  let dragging = false;
+  let startX = 0;
+  let startScroll = 0;
+  el.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    startX = e.clientX;
+    startScroll = el.scrollLeft;
+    el.classList.add("dragging");
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    el.scrollLeft = startScroll - (e.clientX - startX);
+  });
+  const stop = () => {
+    dragging = false;
+    if (el.classList) el.classList.remove("dragging");
+  };
+  el.addEventListener("pointerup", stop);
+  el.addEventListener("pointercancel", stop);
+  el.addEventListener("pointerleave", stop);
+}
+
 function attachListeners() {
   if (searchForm) searchForm.addEventListener("submit", fetchWeather);
+
+  if (useLocationBtn)
+    useLocationBtn.addEventListener("click", fetchByCurrentLocation);
+
+  enableDragScroll(hourlyStrip);
 
   const toggle = $("api-toggle");
   if (toggle) {
@@ -663,6 +965,11 @@ function attachListeners() {
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
   }
+
+  // Auto-load the last searched city on return visits
+  const savedApiKey = apiKeyInput ? apiKeyInput.value.trim() : "";
+  const savedCity = cityInput ? cityInput.value.trim() : "";
+  if (savedApiKey && savedCity) fetchWeather();
 }
 
 restoreSettings();
