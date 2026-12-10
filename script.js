@@ -260,6 +260,8 @@ function aggregateForecast(list, timezoneOffset, currentTemp = null) {
 
   const days = [];
   for (const [dateKey, day] of byDay.entries()) {
+    // Skip a partial last day (only 1-3 readings) so it doesn't show e.g. 17° to 17°
+    if (dateKey !== today && day.entries.length < 4) continue;
     const noonIndex = day.entries.findIndex((e) => {
       const h = shiftedDate(e.dt, timezoneOffset).getUTCHours();
       return h >= 11 && h <= 13;
