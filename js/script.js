@@ -328,7 +328,7 @@ function aggregateForecast(list, timezoneOffset, currentTemp = null) {
   }
 
   days.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
-  return days.slice(0, 6);
+  return days.slice(0, 5); // Today + 4 more days, matching the "5-Day Forecast" heading
 }
 
 /* ---------- Inline SVG weather icons ("Glow" style) ---------- */

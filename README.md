@@ -1,59 +1,99 @@
-# Weatherly
+# Weatherly ☀️
 
-A simple, clean, and minimalist weather web application that retrieves live weather
-information using the [OpenWeatherMap API](https://openweathermap.org/).
+**Live weather for any city, with a sky that matches.**
+
+Weatherly is a weather web app built with plain HTML, CSS and JavaScript (no frameworks or libraries). Search for any city to see current conditions, an hourly and 5-day forecast, rain alerts and air quality. The background animates to match the real weather in that city.
+
+### 👉 [Try it live](https://rays51.github.io/Weather-App/)
+
+![Weatherly showing the weather in Sydney](assets/screenshot-desktop.jpg)
+
+---
 
 ## Features
 
-- Enter a city and country to look up live weather from the header search bar
-- API key lives in a collapsible "API key" settings panel (not the main form) and is
-  saved in browser local storage after a successful search, so it only needs entering once
-- Displays location name, temperature, weather condition, and additional details
-  (feels like, humidity, pressure, wind, visibility, sunrise, sunset)
-- Hourly forecast timeline for the rest of today (temperatures, condition,
-  chance of rain, wind) so you can see what the afternoon/evening looks like
-- 7-day daily forecast as a list (day, condition, chance of rain, low–high range bar)
-- Error handling for missing input, invalid API key, location not found, and
-  network failures
-- Fully responsive, mobile-friendly interface
+**Search**
+- City suggestions appear as you type, with flags, state/region and country, so there's no need to type country codes
+- Keyboard friendly: use ↑ ↓ and Enter to pick a place
+- "Use my location" button
+- Remembers your last city and loads it on your next visit
+
+**Current weather**
+- Temperature, condition, feels like, humidity, pressure, visibility, sunrise and sunset
+- Wind speed with a direction arrow, compass point and gusts
+- **Rain alert**, e.g. "Rain likely around 3 pm · 70% chance" or "No rain expected in the next 24 hours"
+- **Daylight bar** showing day length and where the sun is right now
+- **Air quality** rating from Good to Very poor, with PM2.5 and PM10 readings
+- Local time for the searched city, ticking live
+
+**Forecasts**
+- Next 24 hours in 3-hour steps, with chance of rain and wind
+- 5-day forecast with temperature range bars, rain amounts and wind. Tap a day to see its 3-hour breakdown
+- Summary of the warmest and wettest days
+
+**Design**
+- Animated background driven by real data: cloud cover sets the number of clouds, rainfall sets rain intensity, wind speed and direction move everything, and the sun or moon follows the city's real time of day
+- Page colours change with the weather and time of day, including sunrise and sunset themes
+- Custom "Glow" weather icons, drawn in SVG
+- Frosted-glass cards, smooth loading skeletons and animations
+- Works on phones, tablets and desktops
+- Respects the "reduce motion" accessibility setting
+
+<p align="center">
+  <img src="assets/screenshot-mobile.jpg" alt="Weatherly on a phone" width="300">
+</p>
+
+---
+
+## Built with
+
+- **HTML, CSS and JavaScript**: no frameworks, libraries or build tools
+- **Canvas API** for the live weather background
+- **[OpenWeatherMap](https://openweathermap.org/)** APIs: current weather, 5-day / 3-hour forecast and air pollution
+- **[Open-Meteo](https://open-meteo.com/)** geocoding API for city suggestions
+- **GitHub Pages** for hosting
 
 ## Project structure
 
 ```
-Weather_App/
-├── index.html   # Application markup
-├── style.css    # Styles
-├── script.js    # Application logic
-└── README.md    # This file
+Weather-App/
+├── index.html          # Page layout
+├── css/
+│   └── style.css       # All styling and weather themes
+├── js/
+│   ├── script.js       # Main app: search, current weather, forecasts, icons
+│   ├── city-search.js  # City suggestions as you type
+│   ├── insights.js     # Rain alert, wind direction, daylight bar, air quality
+│   └── live-bg.js      # Animated, data-driven weather background
+└── assets/             # Favicon, screenshots and link-preview image
 ```
 
-## How to run
+## Run it yourself
 
-**Important:** Because the app calls the OpenWeatherMap API from the browser, you must
-serve the files over HTTP. Do **not** open `index.html` directly by double-clicking it
-(the `file://` origin is blocked by the browser's same-origin policy).
-
-1. Open a terminal in the `Weather_App` folder.
-2. Start a local server:
-
+1. **Get a free API key** from [OpenWeatherMap](https://home.openweathermap.org/users/sign_up). New keys can take up to a couple of hours to start working.
+2. **Download or clone** this repository:
+   ```bash
+   git clone https://github.com/rays51/Weather-App.git
+   ```
+3. **Open it with a local server.** In VS Code, install the *Live Server* extension, right-click `index.html` and choose **Open with Live Server**. Or, from the project folder, run:
    ```bash
    python3 -m http.server 8000
    ```
+   and open http://localhost:8000.
+4. Click **Settings**, paste your API key and search for a city.
 
-3. Open your browser and go to `http://localhost:8000`.
-4. Click **API key** in the header, paste your free API key from
-   [OpenWeatherMap](https://home.openweathermap.org/users/sign_up), then search for a
-   city (e.g. `London`, `GB`) in the header search bar.
+Your API key is stored only in your own browser (localStorage). It is never part of the code or this repository.
 
-No build step or installation is required — it is a static frontend app.
+## What I learned
 
-## API key
+- Working with REST APIs and handling errors such as wrong keys, unknown cities and network failures
+- Handling time zones: every time is shown in the searched city's own local time
+- Drawing smooth animations with the Canvas API and `requestAnimationFrame`
+- Responsive layouts with CSS Grid and Flexbox
+- Accessibility: keyboard navigation, ARIA roles and reduced-motion support
+- Using Git and GitHub from VS Code, and publishing with GitHub Pages
 
-The OpenWeatherMap API key is entered by the user in the browser. After a successful
-search it is saved in that browser's local storage only (so the header search works
-without re-entering it) and can be cleared any time from the **API key** panel. It is
-never sent anywhere except the OpenWeatherMap API when requesting weather data.
+## Credits
 
-## License
-
-MIT
+- Weather and air quality data: [OpenWeatherMap](https://openweathermap.org/)
+- City search: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0)
