@@ -24,7 +24,7 @@
         <div class="search-field">
           <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
           <label class="sr-only" for="city">City and country</label>
-          <input type="text" id="city" placeholder="Search city, e.g. Sydney, AU" autocomplete="off" required>
+          <input type="text" id="city" placeholder="Search for a city" autocomplete="off" required>
         </div>
         <button type="button" class="location-btn" id="use-location" aria-label="Use my location">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
@@ -115,6 +115,7 @@
               </div>
             </div>
           </div>
+          <div class="rain-alert" id="rain-alert" role="status" hidden></div>
           <div class="details">
             <div class="detail"><span class="label"><svg class="detail-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4a2 2 0 0 0-4 0v9.3a4.5 4.5 0 1 0 4 0Z"/><path d="M12 9v5.5"/><circle cx="12" cy="17.5" r="1" fill="currentColor" stroke="none"/></svg>Feels like</span><span class="value" id="feels-like"></span></div>
             <div class="detail"><span class="label"><svg class="detail-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.6 6 10.3A6 6 0 0 1 6 13.3C6 9.6 12 3 12 3Z"/></svg>Humidity</span><span class="value" id="humidity"></span></div>
@@ -124,6 +125,10 @@
             <div class="detail"><span class="label"><svg class="detail-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17a6 6 0 0 1 12 0"/><path d="M2 20h20"/><path d="M4.5 13.5 6 15M19.5 13.5 18 15"/><path d="M12 3v5M9.5 5.5 12 3l2.5 2.5"/></svg>Sunrise</span><span class="value" id="sunrise"></span></div>
             <div class="detail"><span class="label"><svg class="detail-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17a6 6 0 0 1 12 0"/><path d="M2 20h20"/><path d="M4.5 13.5 6 15M19.5 13.5 18 15"/><path d="M12 3v5M9.5 5.5 12 8l2.5-2.5"/></svg>Sunset</span><span class="value" id="sunset"></span></div>
             <div class="detail"><span class="label"><svg class="detail-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Local time</span><span class="value" id="local-time"></span></div>
+          </div>
+          <div class="insights-row">
+            <div class="insight daylight" id="daylight" hidden></div>
+            <div class="insight aqi" id="aqi" hidden></div>
           </div>
         </div>
       </div>
@@ -146,10 +151,12 @@
       <ul class="forecast-list" id="forecast-list"></ul>
     </section>
 
-    <p class="footer">Data provided by <a href="https://openweathermap.org/" target="_blank" rel="noopener">OpenWeatherMap</a></p>
+    <p class="footer">Weather data by <a href="https://openweathermap.org/" target="_blank" rel="noopener">OpenWeatherMap</a> · City search by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></p>
   </main>
 
   <script src="live-bg.js"></script>
   <script src="script.js"></script>
+  <script src="city-search.js"></script>
+  <script src="insights.js"></script>
 </body>
 </html>

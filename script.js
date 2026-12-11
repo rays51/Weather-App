@@ -75,6 +75,28 @@ function saveSettings(apiKey, city, country) {
   }
 }
 
+// Remember the exact coordinates of a place picked from the suggestions list
+function saveLastPlace(place) {
+  try {
+    if (place) {
+      localStorage.setItem(
+        "weatherly.lastPlace",
+        JSON.stringify({ city: place.city, country: place.country, lat: place.lat, lon: place.lon })
+      );
+    } else {
+      localStorage.removeItem("weatherly.lastPlace");
+    }
+  } catch (_) { /* ignore */ }
+}
+
+function getLastPlace() {
+  try {
+    return JSON.parse(localStorage.getItem("weatherly.lastPlace") || "null");
+  } catch (_) {
+    return null;
+  }
+}
+
 function restoreSettings() {
   try {
     const apiKey = localStorage.getItem(STORAGE_KEYS.apiKey);
@@ -309,73 +331,113 @@ function aggregateForecast(list, timezoneOffset, currentTemp = null) {
   return days.slice(0, 6);
 }
 
-/* ---------- Inline SVG weather icons ---------- */
+/* ---------- Inline SVG weather icons ("Glow" style) ---------- */
+// Soft glowing sun/moon orbs and frosted clouds, drawn in SVG.
+// Every icon gets unique gradient ids, so many icons can share one page.
 
-function weatherIconSVG(icon) {
+let iconUid = 0;
+
+// icon = OpenWeatherMap icon code (e.g. "03d"), description = e.g. "overcast clouds"
+function weatherIconSVG(icon, description) {
   const code = icon || "01d";
   const night = code.endsWith("n");
   const base = code.slice(0, 2);
+  const desc = (description || "").toLowerCase();
+  const uid = () => `wi${++iconUid}`;
+  let defs = "";
 
-  const cloud = (fill) =>
-    `<g fill="${fill}"><circle cx="25" cy="40" r="9"/><circle cx="38" cy="33" r="12"/><circle cx="47" cy="41" r="8"/><rect x="17" y="38" width="36" height="9" rx="4.5"/></g>`;
-  const sunInner = (cx, cy, r) =>
-    `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#FFC93C"/><g stroke="#FFB703" stroke-width="4" stroke-linecap="round"><path d="M${cx} ${cy - r - 7}v${r * 0.55}M${cx} ${cy + r + 2}v${r * 0.55}M${cx - r - 7} ${cy}h${r * 0.55}M${cx + r + 2} ${cy}h${r * 0.55}M${cx - r - 5} ${cy - r - 5}l${r * 0.4} ${r * 0.4}M${cx + r + 1} ${cy + r + 1}l${r * 0.4} ${r * 0.4}M${cx + r + 1} ${cy - r - 5}l-${r * 0.4} ${r * 0.4}M${cx - r - 5} ${cy + r + 1}l${r * 0.4} ${r * 0.4}"/></g>`;
-  const moonInner = (cx, cy, r) =>
-    `<path d="M${cx + r * 0.4} ${cy - r} a${r} ${r} 0 1 0 ${r * 0.55} ${r * 1.55} A${r * 1.18} ${r * 1.18} 0 0 1 ${cx + r * 0.4} ${cy - r}Z" fill="#E8EDF7"/>`;
-  const rainLines = (count) =>
-    `<g stroke="#7CC4FF" stroke-width="4" stroke-linecap="round">${[26, 37, 48]
-      .slice(0, count)
-      .map((x) => `<path d="M${x} 52l-3 7"/>`)
+  // A glowing orb: soft halo + shaded ball
+  const orb = (cx, cy, r, light, dark) => {
+    const id = uid();
+    defs +=
+      `<radialGradient id="${id}" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="${light}"/><stop offset="1" stop-color="${dark}"/></radialGradient>` +
+      `<radialGradient id="${id}h"><stop offset="0.45" stop-color="${dark}" stop-opacity="0.5"/><stop offset="1" stop-color="${dark}" stop-opacity="0"/></radialGradient>`;
+    return `<circle cx="${cx}" cy="${cy}" r="${(r * 1.9).toFixed(1)}" fill="url(#${id}h)"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id})"/>`;
+  };
+  const sun = (cx, cy, r) => orb(cx, cy, r, "#FFF4B8", "#FFA41B");
+
+  // A glowing crescent moon (a glowing disc with a bite taken out)
+  const moon = (cx, cy, r) => {
+    const id = uid();
+    defs +=
+      `<radialGradient id="${id}" cx="35%" cy="35%" r="80%"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#B4C0FF"/></radialGradient>` +
+      `<radialGradient id="${id}h"><stop offset="0.45" stop-color="#A5B4FC" stop-opacity="0.45"/><stop offset="1" stop-color="#A5B4FC" stop-opacity="0"/></radialGradient>` +
+      `<mask id="${id}m"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff"/><circle cx="${cx + r * 0.55}" cy="${cy - r * 0.4}" r="${r * 0.82}" fill="#000"/></mask>`;
+    return `<circle cx="${cx}" cy="${cy}" r="${(r * 1.8).toFixed(1)}" fill="url(#${id}h)"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id})" mask="url(#${id}m)"/>`;
+  };
+  const sky = (cx, cy, r) => (night ? moon(cx, cy, r * 1.1) : sun(cx, cy, r));
+
+  // A frosted cloud. tone: "light" (fair weather), "grey" (overcast/rain), "dark" (storm)
+  const TONES = {
+    light: ["#FFFFFF", "#B9C8DC"],
+    grey: ["#EEF2F7", "#A7B4C6"],
+    dark: ["#C9D2DF", "#6B7A90"],
+  };
+  const cloud = (dx, dy, scale = 1, tone = "light") => {
+    const id = uid();
+    const [top, bottom] = TONES[tone];
+    defs += `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient>`;
+    return (
+      `<g transform="translate(${dx} ${dy}) scale(${scale})" fill="url(#${id})">` +
+      `<circle cx="25" cy="32" r="9"/><circle cx="37" cy="28" r="12"/><rect x="11" y="30" width="42" height="18" rx="9"/>` +
+      `</g>`
+    );
+  };
+
+  const raindrops = (xs, y = 55) =>
+    `<g fill="#5AB8FF">${xs
+      .map((x, i) => `<ellipse cx="${x}" cy="${y + (i % 2) * 3}" rx="2.2" ry="3.4"/>`)
       .join("")}</g>`;
+
+  const bolt = () => {
+    const id = uid();
+    defs += `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1A8"/><stop offset="1" stop-color="#FFB703"/></linearGradient>`;
+    return `<path d="M35 37l-9 13h7l-4 11 13-15h-7l5-9Z" fill="url(#${id})"/>`;
+  };
+
+  const snowflakes = `<g fill="#FFFFFF" stroke="#BFE3FF" stroke-width="1"><circle cx="22" cy="55" r="2.8"/><circle cx="32" cy="59" r="2.8"/><circle cx="42" cy="55" r="2.8"/></g>`;
+
+  const stars = `<g fill="#FFFFFF"><circle cx="48" cy="16" r="1.4" opacity="0.9"/><circle cx="52" cy="28" r="1" opacity="0.7"/><circle cx="14" cy="46" r="1.1" opacity="0.6"/></g>`;
 
   let inner = "";
   switch (base) {
-    case "01":
-      inner = night ? moonInner(32, 32, 17) : sunInner(32, 32, 11);
+    case "01": // clear
+      inner = night ? moon(30, 32, 13) + stars : sun(32, 32, 13);
       break;
-    case "02":
-      inner =
-        (night ? moonInner(21, 18, 11) : sunInner(21, 19, 7)) +
-        `<g transform="translate(5 11)">${cloud("#E2E8F0")}</g>`;
+    case "02": // few clouds: mostly clear, small cloud
+      inner = sky(25, 24, 13) + cloud(12, 12, 0.82);
       break;
-    case "03":
-      inner = cloud("#E2E8F0");
+    case "03": // scattered clouds: partly cloudy
+      inner = sky(23, 22, 10) + cloud(4, 6, 0.95);
       break;
     case "04":
-      inner =
-        `<g transform="translate(-8 6) scale(0.85)" opacity="0.7">${cloud("#CBD5E1")}</g>` +
-        `<g transform="translate(6 12)">${cloud("#E2E8F0")}</g>`;
+      inner = desc.includes("overcast")
+        ? cloud(-6, -6, 0.8, "grey") + cloud(3, 4) // overcast: no sun/moon
+        : sky(20, 18, 8) + cloud(-7, -3, 0.78, "grey") + cloud(5, 6, 0.92); // broken: peeking through
       break;
-    case "09":
-      inner =
-        cloud("#E2E8F0") +
-        `<g fill="#7CC4FF"><circle cx="26" cy="54" r="2.2"/><circle cx="37" cy="58" r="2.2"/><circle cx="48" cy="54" r="2.2"/><circle cx="31" cy="58" r="2.2"/><circle cx="43" cy="58" r="2.2"/></g>`;
+    case "09": // showers
+      inner = cloud(0, -6, 1, "grey") + raindrops([20, 28, 36, 44]);
       break;
-    case "10":
-      inner =
-        (night ? moonInner(20, 17, 10) : sunInner(20, 18, 6.5)) +
-        `<g transform="translate(5 8)">${cloud("#E2E8F0")}${rainLines(3)}</g>`;
+    case "10": // rain, with sun/moon
+      inner = sky(20, 16, 8) + cloud(2, -4, 0.98, "grey") + raindrops([22, 32, 42]);
       break;
-    case "11":
-      inner =
-        cloud("#CBD5E1") +
-        `<path d="M35 42 27 55h7l-4 9 14-15h-8l6-7Z" fill="#FFD23C" stroke="#F5A623" stroke-width="2" stroke-linejoin="round"/>`;
+    case "11": // thunderstorm
+      inner = cloud(0, -8, 1, "dark") + bolt();
       break;
-    case "13":
-      inner =
-        cloud("#EFF6FF") +
-        `<g stroke="#7DD3FC" stroke-width="3" stroke-linecap="round"><path d="M25 51v7M21.5 54.5h7M37 51v7M33.5 54.5h7M49 51v7M45.5 54.5h7"/></g>`;
+    case "13": // snow
+      inner = cloud(0, -6, 1, "light") + snowflakes;
       break;
-    case "50":
-      inner =
-        `<g transform="translate(0 -5)">${cloud("#E2E8F0")}</g>` +
-        `<g stroke="#94A3B8" stroke-width="4" stroke-linecap="round"><path d="M20 52h24M26 58h12"/></g>`;
+    case "50": { // mist / fog / haze
+      const id = uid();
+      defs += `<linearGradient id="${id}" x1="0" x2="1"><stop offset="0" stop-color="#A9B6C8" stop-opacity="0"/><stop offset="0.5" stop-color="#A9B6C8"/><stop offset="1" stop-color="#A9B6C8" stop-opacity="0"/></linearGradient>`;
+      inner = `<g fill="url(#${id})"><rect x="8" y="20" width="44" height="6" rx="3"/><rect x="14" y="30" width="42" height="6" rx="3"/><rect x="6" y="40" width="46" height="6" rx="3"/><rect x="16" y="50" width="36" height="6" rx="3"/></g>`;
       break;
+    }
     default:
-      inner = night ? moonInner(32, 32, 17) : sunInner(32, 32, 11);
+      inner = night ? moon(30, 32, 13) + stars : sun(32, 32, 13);
   }
 
-  return `<svg class="weather-svg" viewBox="0 0 64 64" aria-hidden="true" focusable="false">${inner}</svg>`;
+  return `<svg class="weather-svg" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>${defs}</defs>${inner}</svg>`;
 }
 
 /* ---------- Weather-based page theme + background animation ---------- */
@@ -538,7 +600,7 @@ function render(data) {
 
   if (temperatureEl) animateTemperature(main.temp);
   if (weatherIconEl) {
-    weatherIconEl.innerHTML = weatherIconSVG(currentWeather.icon);
+    weatherIconEl.innerHTML = weatherIconSVG(currentWeather.icon, currentWeather.description);
     if (weatherIconEl.setAttribute)
       weatherIconEl.setAttribute("aria-label", currentWeather.description);
   }
@@ -577,7 +639,7 @@ function renderHourly(entries, timezoneOffset, currentData = null) {
     item.innerHTML = `
       <div class="day">${dayLabel || ""}</div>
       <div class="time">${label}</div>
-      <span class="icon weather-icon" role="img" aria-label="${weather.description}">${weatherIconSVG(weather.icon)}</span>
+      <span class="icon weather-icon" role="img" aria-label="${weather.description}">${weatherIconSVG(weather.icon, weather.description)}</span>
       <div class="temp">${Math.round(temp)}°</div>
       <div class="desc">${weather.description}</div>
       <div class="pop">${popPct >= 10 ? `💧 ${popPct}%` : ""}</div>
@@ -733,7 +795,7 @@ function renderForecast(days, currentTemp = null, timezoneOffset = null, current
             : ""
         }
       </span>
-      <span class="icon weather-icon" role="img" aria-label="${description}">${weatherIconSVG(iconCode)}</span>
+      <span class="icon weather-icon" role="img" aria-label="${description}">${weatherIconSVG(iconCode, description)}</span>
       <span class="cond">${description}</span>
       <span class="rain"><span class="rain-pop">${rainPopLine}</span><span class="rain-mm">${rainMmLine}</span></span>
       <span class="windf">${windLine}</span>
@@ -758,7 +820,7 @@ function renderForecast(days, currentTemp = null, timezoneOffset = null, current
         const [weather] = entry.weather;
         return `<div class="day-hour-item">
           <div class="time">${formatHourLabel(entry.dt, tz)}</div>
-          <span class="icon weather-icon" role="img" aria-label="${weather.description}">${weatherIconSVG(weather.icon)}</span>
+          <span class="icon weather-icon" role="img" aria-label="${weather.description}">${weatherIconSVG(weather.icon, weather.description)}</span>
           <div class="temp">${Math.round(entry.main.temp)}°</div>
         </div>`;
       })
@@ -882,6 +944,13 @@ async function loadWeather(apiKey, queryString, saveInfo) {
       throw new Error(currentData.message || "Unable to fetch weather data. Please try again later.");
     }
 
+    // A place picked from the suggestions list keeps the name the user chose
+    // (OpenWeatherMap sometimes names the nearest weather station instead).
+    if (saveInfo && saveInfo.displayName) {
+      currentData.name = saveInfo.displayName;
+      if (currentData.sys && saveInfo.country) currentData.sys.country = saveInfo.country;
+    }
+
     // Valid key + location: remember for next visit, collapse the settings panel.
     const saveCity = saveInfo ? saveInfo.city : currentData.name;
     const saveCountry = saveInfo
@@ -890,6 +959,7 @@ async function loadWeather(apiKey, queryString, saveInfo) {
         ? currentData.sys.country
         : "";
     saveSettings(apiKey, saveCity, saveCountry);
+    saveLastPlace(saveInfo && saveInfo.lat !== undefined ? saveInfo : null);
     if (!saveInfo && cityInput) {
       cityInput.value = saveCountry ? `${saveCity}, ${saveCountry}` : saveCity;
     }
@@ -898,6 +968,7 @@ async function loadWeather(apiKey, queryString, saveInfo) {
     hasLoadedOnce = true;
 
     render(currentData);
+    if (window.Insights) window.Insights.current(currentData, apiKey); // wind, daylight, air quality
 
     if (forecastResp.ok) {
       const forecastData = await forecastResp.json();
@@ -913,6 +984,7 @@ async function loadWeather(apiKey, queryString, saveInfo) {
           tz,
           currentData.weather[0]
         );
+        if (window.Insights) window.Insights.forecast(currentData, forecastData.list, tz); // rain alert
       }
     }
 
@@ -998,7 +1070,19 @@ function attachListeners() {
   // Auto-load the last searched city on return visits
   const savedApiKey = apiKeyInput ? apiKeyInput.value.trim() : "";
   const savedCity = cityInput ? cityInput.value.trim() : "";
-  if (savedApiKey && savedCity) fetchWeather();
+  if (savedApiKey && savedCity) {
+    const place = getLastPlace();
+    const placeLabel = place ? (place.country ? `${place.city}, ${place.country}` : place.city) : "";
+    if (place && placeLabel === savedCity) {
+      lastQueryLabel = placeLabel;
+      loadWeather(savedApiKey, `lat=${encodeURIComponent(place.lat)}&lon=${encodeURIComponent(place.lon)}`, {
+        ...place,
+        displayName: place.city,
+      });
+    } else {
+      fetchWeather();
+    }
+  }
 }
 
 restoreSettings();
